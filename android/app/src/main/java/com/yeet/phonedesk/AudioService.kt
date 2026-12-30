@@ -14,12 +14,14 @@ import android.media.AudioRecord
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.IBinder
-import java.net.ServerSocket
+import java.net.InetSocketAddress
+import java.net.Socket
 import kotlin.concurrent.thread
 
 class AudioService : Service() {
     private val secret = BuildConfig.AUDIO_SECRET
-    private var server: ServerSocket? = null
+    @Volatile private var running = true
+    @Volatile private var socket: Socket? = null
     private var projection: MediaProjection? = null
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -34,17 +36,20 @@ class AudioService : Service() {
             .setSmallIcon(android.R.drawable.ic_media_play).build()
         startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
 
+        val host = i.getStringExtra("host")
+        if (host.isNullOrBlank()) { stopSelf(); return START_NOT_STICKY }
+
         val mpm = getSystemService(MediaProjectionManager::class.java)
         val proj = mpm.getMediaProjection(i.getIntExtra("code", 0), i.getParcelableExtra("data")!!)
             ?: run { stopSelf(); return START_NOT_STICKY }
         proj.registerCallback(object : MediaProjection.Callback() {}, null) // required on Android 14+
         projection = proj
-        thread { stream(proj) }
+        thread { stream(proj, host) }
         return START_NOT_STICKY
     }
 
     @SuppressLint("MissingPermission")
-    private fun stream(proj: MediaProjection) {
+    private fun stream(proj: MediaProjection, host: String) {
         val cfg = AudioPlaybackCaptureConfiguration.Builder(proj)
             .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
             .addMatchingUsage(AudioAttributes.USAGE_GAME)
@@ -61,17 +66,17 @@ class AudioService : Service() {
             .setAudioPlaybackCaptureConfig(cfg)
             .setBufferSizeInBytes(minBuf * 2).build()
 
-        val srv = ServerSocket(5556).also { server = it }
         val buf = ByteArray(3840) // 20 ms of audio
-        while (!srv.isClosed) {
-            val s = try { srv.accept() } catch (_: Exception) { break }
+        while (running) {
+            val s = Socket()
             try {
+                s.connect(InetSocketAddress(host, 5556), 3000)
                 s.tcpNoDelay = true
-                val auth = s.getInputStream().bufferedReader().readLine()
-                if (auth != "AUTH $secret") continue
-                rec.startRecording()
+                socket = s
                 val out = s.getOutputStream()
-                while (true) {
+                out.write("AUTH $secret\n".toByteArray())
+                rec.startRecording()
+                while (running) {
                     val n = rec.read(buf, 0, buf.size)
                     if (n <= 0) break
                     out.write(buf, 0, n)
@@ -79,14 +84,18 @@ class AudioService : Service() {
             } catch (_: Exception) {
             } finally {
                 try { rec.stop() } catch (_: Exception) {}
-                s.close()
+                try { s.close() } catch (_: Exception) {}
+            }
+            if (running) {
+                try { Thread.sleep(2000) } catch (_: InterruptedException) {}
             }
         }
         rec.release()
     }
 
     override fun onDestroy() {
-        try { server?.close() } catch (_: Exception) {}
+        running = false
+        try { socket?.close() } catch (_: Exception) {}
         projection?.stop()
         super.onDestroy()
     }
