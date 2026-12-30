@@ -21,10 +21,10 @@ this was performed using following connection modes:
 1. set the environment variables"
    ```poweshell
    $env:AUDIO_SECRET="from android/local.properties"
-   $env:AUDIO_DEVICE="check from python -m sounddevive"
+   $env:AUDIO_DEVICE="check from python -m sounddevice"
    ```
 2. run `audio_receiver.py`
-3. you would see output device name, waiting propmt and ip addresses.
+3. you would see output device name, waiting prompt and ip addresses.
 4. you can leave terminal here and continue on android
 
 ### On android
@@ -37,7 +37,7 @@ this was performed using following connection modes:
 
 to verify the connection, check the terminal you should see `Connection from 10.143...`, then `Phone connected, streaming...` and bytes/s lines
 
-to exit, tap on stop screen sharing in notfiaction center or just force stop the app.
+to exit, tap on stop screen sharing in notfication center or just force stop the app.
 
 
 ## Planned connection modes
