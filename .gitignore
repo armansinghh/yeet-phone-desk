@@ -7,3 +7,5 @@ __pycache__/
 bin/
 obj/
 .vs/
+
+helper/build/
